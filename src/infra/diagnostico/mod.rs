@@ -412,21 +412,26 @@ pub fn classificar_perfil_hardware(
         .any(|f| f == "AVX2" || f == "AVX-512" || f == "NEON");
 
     if let Some(gpu) = &aceleradores.gpu_nvidia {
+        let backend_asr = if aceleradores.vulkan_disponivel {
+            "whisper.cpp (Vulkan na GPU NVIDIA)".to_string()
+        } else {
+            "whisper.cpp (CUDA)".to_string()
+        };
         let (modelo_whisper, suporta_slm, justificativa) = if gpu.vram_total_mib >= 6_000 {
             (
-                "medium-q8_0".to_string(),
+                "large-v3-turbo-q5_0".to_string(),
                 true,
                 format!(
-                    "{} com {} MiB VRAM permite ASR acelerado por CUDA e SLM local quantizado.",
+                    "{} com {} MiB VRAM permite large-v3-turbo-q5_0 acelerado em GPU e SLM local quantizado.",
                     gpu.nome, gpu.vram_total_mib
                 ),
             )
         } else {
             (
-                "medium-q5_0".to_string(),
+                "large-v3-turbo-q5_0".to_string(),
                 memoria.ram_total_mib >= 12_000,
                 format!(
-                    "{} ({} MiB VRAM): whisper.cpp GGML Q5_0 cabe com folga na VRAM sem OOM, e a diarizacao roda leve em CPU via sherpa-onnx.",
+                    "{} ({} MiB VRAM): ggml-large-v3-turbo-q5_0 (~574 MiB) cabe com folga na VRAM sem OOM, com maior acuracia em PT-BR que medium, e diarizacao leve em CPU via ONNX.",
                     gpu.nome, gpu.vram_total_mib
                 ),
             )
@@ -434,9 +439,10 @@ pub fn classificar_perfil_hardware(
 
         return RecomendacaoPerfil {
             perfil: PerfilHardware::GpuCuda,
-            backend_asr: "whisper.cpp (CUDA)".to_string(),
+            backend_asr,
             modelo_whisper_sugerido: modelo_whisper,
-            diarizacao_sugerida: "sherpa-onnx (CPU ONNX, sem HF_TOKEN)".to_string(),
+            diarizacao_sugerida: "ONNX Runtime (pyannote-seg-3.0 + wespeaker, sem HF_TOKEN)"
+                .to_string(),
             sintese_padrao: "Nivel 1: Extrativo Local (0 tokens, <150 MiB RAM)".to_string(),
             suporta_slm_local: suporta_slm,
             justificativa,
@@ -447,11 +453,12 @@ pub fn classificar_perfil_hardware(
         return RecomendacaoPerfil {
             perfil: PerfilHardware::GpuVulkan,
             backend_asr: "whisper.cpp (Vulkan)".to_string(),
-            modelo_whisper_sugerido: "small-q5_1".to_string(),
-            diarizacao_sugerida: "sherpa-onnx (CPU ONNX, sem HF_TOKEN)".to_string(),
+            modelo_whisper_sugerido: "large-v3-turbo-q5_0".to_string(),
+            diarizacao_sugerida: "ONNX Runtime (pyannote-seg-3.0 + wespeaker, sem HF_TOKEN)"
+                .to_string(),
             sintese_padrao: "Nivel 1: Extrativo Local (0 tokens, <150 MiB RAM)".to_string(),
             suporta_slm_local: memoria.ram_total_mib >= 12_000,
-            justificativa: "Vulkan disponivel permite acelerar transcricao em GPU integrada/dedicada sem instalar CUDA.".to_string(),
+            justificativa: "Vulkan disponivel permite acelerar large-v3-turbo-q5_0 em GPU integrada/dedicada sem instalar CUDA.".to_string(),
         };
     }
 
@@ -459,11 +466,12 @@ pub fn classificar_perfil_hardware(
         return RecomendacaoPerfil {
             perfil: PerfilHardware::CpuEquilibrado,
             backend_asr: "whisper.cpp (CPU SIMD)".to_string(),
-            modelo_whisper_sugerido: "small-q5_1".to_string(),
-            diarizacao_sugerida: "sherpa-onnx (CPU ONNX, sem HF_TOKEN)".to_string(),
+            modelo_whisper_sugerido: "large-v3-turbo-q5_0".to_string(),
+            diarizacao_sugerida: "ONNX Runtime (pyannote-seg-3.0 + wespeaker, sem HF_TOKEN)"
+                .to_string(),
             sintese_padrao: "Nivel 1: Extrativo Local (0 tokens, <150 MiB RAM)".to_string(),
             suporta_slm_local: memoria.ram_total_mib >= 12_000,
-            justificativa: "CPU multi-thread com SIMD (AVX2/NEON) e >=8 GiB RAM garante boa velocidade 100% em CPU.".to_string(),
+            justificativa: "CPU multi-thread com SIMD (AVX2/NEON) e >=8 GiB RAM garante boa precisao com large-v3-turbo-q5_0 100% em CPU.".to_string(),
         };
     }
 
@@ -878,7 +886,7 @@ mod tests {
         );
 
         assert_eq!(rec.perfil, PerfilHardware::GpuCuda);
-        assert_eq!(rec.modelo_whisper_sugerido, "medium-q5_0");
+        assert_eq!(rec.modelo_whisper_sugerido, "large-v3-turbo-q5_0");
         assert!(rec.suporta_slm_local);
     }
 
@@ -898,7 +906,7 @@ mod tests {
         );
 
         assert_eq!(rec.perfil, PerfilHardware::CpuEquilibrado);
-        assert_eq!(rec.modelo_whisper_sugerido, "small-q5_1");
+        assert_eq!(rec.modelo_whisper_sugerido, "large-v3-turbo-q5_0");
         assert!(!rec.suporta_slm_local);
     }
 

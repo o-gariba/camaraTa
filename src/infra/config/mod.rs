@@ -107,7 +107,7 @@ impl Default for ConfiguracaoApp {
             audio_efemero: false,
             nivel_sintese_padrao: "extrativo_local".to_string(),
             microfone_padrao: None,
-            modelo_whisper: "small-q5_1".to_string(),
+            modelo_whisper: "large-v3-turbo-q5_0".to_string(),
         }
     }
 }

@@ -53,20 +53,37 @@ impl EstagioPipeline {
     }
 }
 
-/// Trilhas de áudio associadas a uma sessão (dual-track: sistema + microfone local).
+/// Trilhas de áudio associadas a uma sessão (WAV estéreo L/R ou par de arquivos separados).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TrilhasAudio {
-    pub sistema: PathBuf,
-    pub microfone: Option<PathBuf>,
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum TrilhasAudio {
+    EstereoUnico {
+        arquivo: PathBuf,
+    },
+    Separadas {
+        sistema: PathBuf,
+        microfone: Option<PathBuf>,
+    },
 }
 
-/// Segmento individual de fala transcrito e alinhado no tempo.
+/// Palavra individual com pontuação de confiança proveniente do Whisper.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PalavraTranscrita {
+    pub texto: String,
+    pub confianca: f32,
+}
+
+/// Segmento individual de fala transcrito, alinhado no tempo e atribuído a um locutor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SegmentoFala {
     pub inicio_seg: f64,
     pub fim_seg: f64,
     pub locutor_id: String,
     pub texto: String,
+    #[serde(default)]
+    pub confianca: Option<f32>,
+    #[serde(default)]
+    pub palavras: Vec<PalavraTranscrita>,
 }
 
 /// Origem da evidência utilizada para associar um nome real a um `LOCUTOR_XX`.
@@ -97,6 +114,9 @@ pub struct Participante {
     pub nome_exibicao: Option<String>,
     pub confianca: f32,
     pub tempo_fala_seg: f64,
+    #[serde(default)]
+    pub embedding_centroide: Option<Vec<f32>>,
+    #[serde(default)]
     pub evidencias: Vec<EvidenciaIdentidade>,
 }
 
@@ -138,7 +158,11 @@ pub struct Sessao {
     pub criada_em_iso8601: String,
     pub estagio_atual: EstagioPipeline,
     pub trilhas: TrilhasAudio,
+    #[serde(default)]
+    pub segmentos: Vec<SegmentoFala>,
+    #[serde(default)]
     pub participantes: Vec<Participante>,
+    #[serde(default)]
     pub checkpoints: BTreeMap<EstagioPipeline, PathBuf>,
 }
 
@@ -163,6 +187,7 @@ impl Sessao {
             criada_em_iso8601: criada_em_iso8601.into(),
             estagio_atual: EstagioPipeline::Gravada,
             trilhas,
+            segmentos: Vec::new(),
             participantes: Vec::new(),
             checkpoints: BTreeMap::new(),
         })
@@ -214,7 +239,7 @@ mod tests {
 
     #[test]
     fn rejeita_id_sessao_com_path_traversal() {
-        let trilhas = TrilhasAudio {
+        let trilhas = TrilhasAudio::Separadas {
             sistema: PathBuf::from("sistema.wav"),
             microfone: None,
         };
@@ -230,9 +255,8 @@ mod tests {
 
     #[test]
     fn valida_transicoes_sequenciais_do_pipeline() {
-        let trilhas = TrilhasAudio {
-            sistema: PathBuf::from("sistema.wav"),
-            microfone: Some(PathBuf::from("mic.wav")),
+        let trilhas = TrilhasAudio::EstereoUnico {
+            arquivo: PathBuf::from("reuniao.wav"),
         };
         let mut sessao = Sessao::nova("reuniao_20261225", "2026-12-25T22:00:00Z", trilhas)
             .expect("id valido deve criar sessao");
@@ -254,7 +278,7 @@ mod tests {
 
     #[test]
     fn serializa_e_desserializa_sessao_em_json() {
-        let trilhas = TrilhasAudio {
+        let trilhas = TrilhasAudio::Separadas {
             sistema: PathBuf::from("sistema.wav"),
             microfone: None,
         };
