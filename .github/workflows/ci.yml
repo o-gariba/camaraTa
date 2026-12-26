@@ -46,8 +46,8 @@ jobs:
       - name: Verificar formatacao (rustfmt)
         run: cargo fmt --check
 
-      - name: Verificar lints estritos (clippy)
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Verificar lints estritos (clippy CPU-only sem exigir SDK Vulkan)
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
 
   testes-unitarios:
     name: Testes unitarios rapidos
@@ -64,4 +64,4 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Executar testes automatizados
-        run: cargo test --all-targets
+        run: cargo test --no-default-features --all-targets

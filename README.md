@@ -1,66 +1,48 @@
 # camaraTa
 
-Ferramenta CLI **100% Software Livre (GNU GPLv3)**, **offline-first** e de **alta eficiência computacional** em Rust para gravação dual-track de reuniões, transcrição diarizada local, identificação automática de participantes sem LLM e síntese estruturada do que foi falado.
+Ferramenta CLI **100% Software Livre (GNU GPLv3)**, **offline-first** e de **alta eficiência computacional** em Rust para gravação dual-track de reuniões, transcrição diarizada local, identificação persistente de participantes e revisão guiada com aprendizado incremental.
 
 ## Princípios do Projeto
 
-- **Offline-first e privacidade por padrão**: nenhum dado de áudio ou texto sai da máquina durante gravação, transcrição, diarização, identificação de nomes ou síntese local.
-- **Eficiência máxima em hardware comum**: pensado para rodar bem tanto em notebooks sem GPU dedicada quanto em máquinas com aceleração Vulkan/CUDA, sem exigir PyTorch pesado nem tokens proprietários.
-- **Software Livre**: licenciado sob **GNU GPLv3** ([LICENSE](LICENSE)), priorizando engines e modelos abertos (`whisper.cpp`, `sherpa-onnx`, `llama.cpp`).
-- **Extensibilidade consciente**: integrações externas (como servidores abertos na rede local via OpenAI-compatible, DeepSeek ou Gemini) serão sempre *opt-in* e precedidas por redação de dados sensíveis (`FiltroPii`).
+- **Offline-first e privacidade por padrão**: após `camaraTa configurar`, zero tráfego de rede durante gravação, transcrição, diarização ou revisão.
+- **Eficiência máxima em hardware comum**: `whisper.cpp` (`ggml-large-v3-turbo-q5_0` com seleção automática de GPU Vulkan dedicada ou CPU SIMD) + `ONNX Runtime` (`Silero VAD v5` + `pyannote-segmentation-3.0` + `WeSpeaker ResNet34`), **sem PyTorch, sem `wav2vec2` e sem `HF_TOKEN`**.
+- **Software Livre**: licenciado sob **GNU GPLv3** ([LICENSE](LICENSE)).
 
-## Uso Atual (Fatia V1a)
-
-### Diagnóstico do ambiente (`diagnostico` / `doctor`)
-
-Antes de configurar modelos ou gravar reuniões, avalie os recursos da máquina:
+## Uso Rápido (Linux)
 
 ```bash
-cargo run -- diagnostico
+# 1. Avaliar hardware, áudio PipeWire e perfil recomendado
+./target/debug/camaraTa diagnostico
+
+# 2. Baixar e validar (SHA-256) os 4 modelos livres (uma única vez)
+./target/debug/camaraTa configurar
+
+# 3. Gravar reunião com pausa/retomada ([p] pausar/retomar | [q] encerrar e processar)
+./target/debug/camaraTa gravar --revisar
+
+# 4. Ou processar WAV estéreo (L=Sistema, R=Mic) ou 2 WAVs separados já existentes
+./target/debug/camaraTa processar sistema.wav mic.wav --revisar
+
+# 5. Revisar termos incertos e locutores sem nome em qualquer sessão já processada
+./target/debug/camaraTa revisar reuniao.json
 ```
 
-Para saída estruturada em JSON (útil para automação e scripts):
+> Para gerar o binário otimizado de produção: `cargo build --release` (gera `target/release/camaraTa`).
 
-```bash
-cargo run -- diagnostico --json
-```
+## Recursos Implementados (V0 + V1a + V1b + V2-Essencial)
+
+- **`diagnostico` (`doctor`)**: detecta CPU/SIMD, RAM, disco, GPU NVIDIA/Vulkan e dispositivos PipeWire (`wpctl`) com saída humana e `--json`.
+- **`configurar` (`setup`)**: baixa e verifica SHA-256 dos 4 modelos abertos (~608 MiB total) com permissões XDG `0700`/`0600`.
+- **Pré-processamento DSP em Rust puro**: filtro passa-banda 80 Hz–7,5 kHz, Cross-Channel Energy Gate (suprimindo vazamento sistema → mic) e normalização RMS ativa pós-VAD.
+- **Silero VAD v5 + `whisper.cpp` (Vulkan/CPU)**: elimina alucinações em silêncio e extrai timestamps + confiança por palavra.
+- **Diarização ONNX adaptativa + Pós-processamento**: descobre automaticamente os locutores sem lista prévia, aplica nearest-neighbor (`±500 ms`) + histerese (`< 1,2 s`) e faz matching oportunista contra `assinaturas_voz.json` (`cosine >= 0.65`).
+- **`revisar` (Sessão Guiada com Aprendizado Incremental)**: exibe o total de dúvidas encontradas (termos de baixa confiança + locutores sem nome), permite escolher qualquer número de `0` até `todas` (padrão `10`), atualiza `.md`/`.json` sem reprocessar o áudio e salva o aprendizado em `vocabulario_aprendido.json` e `assinaturas_voz.json` (`0600`).
+- **`gravar`**: captura dual-track PipeWire sem dispositivo hardcoded, pausa/retomada (`p`/`q`) sem fragmentar a reunião e consolidação em 1 único WAV estéreo sincronizado (16 kHz, L=Sistema, R=Mic).
 
 ## Desenvolvimento e Governança Local
 
-Ative os Git hooks do repositório para garantir higiene de segurança e evitar desperdício de CI:
+Ative os Git hooks do repositório antes do primeiro commit:
 
 ```bash
 git config core.hooksPath .githooks
 ```
-
-Os hooks locais validam automaticamente:
-- **Bloqueio de arquivos sensíveis** (`.wav`, `.mp3`, modelos `.bin`/`.onnx`, `.env`, chaves) no `pre-commit`;
-- **Formatação Rust** (`cargo fmt --check`) no `pre-commit`;
-- **Conventional Commits** (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `ci:`, `build:`, `perf:`) no `commit-msg`;
-- **Análise estática e testes unitários** (`cargo clippy -- -D warnings` e `cargo test --lib`) no `pre-push`.
-
-## Estrutura do Projeto
-
-```text
-camaraTa/
-├── .github/workflows/    # CI econômico (fail-fast em PR, release apenas em tags)
-├── .githooks/            # Barreiras locais de segurança e qualidade
-├── docs/
-│   ├── adr/              # Registros de Decisão Arquitetural
-│   └── modelo-ameacas.md # Modelo de ameaças e privacidade
-├── legacy/               # MVP original em Python preservado para referência/benchmark
-└── src/
-    ├── cli/              # Interface CLI em português brasileiro
-    ├── infra/            # Configuração 12-Factor, sondas de diagnóstico e segurança
-    └── nucleo/           # Domínio puro e Portas (Arquitetura Hexagonal)
-```
-
-## Roadmap em Fatias Verticais
-
-- **V0**: Fundação segura, licença GPLv3, hooks locais, documentação e CI econômico.
-- **V1a**: Núcleo hexagonal, configuração XDG 12-Factor e comando `camaraTa diagnostico`.
-- **V1b**: `camaraTa processar` 100% offline (`whisper.cpp` + `sherpa-onnx`, sem PyTorch e sem `HF_TOKEN`).
-- **V2**: `camaraTa configurar` (modelos com verificação SHA-256) + `camaraTa gravar` dual-track PipeWire + checkpoints atômicos.
-- **V3**: Identificação automática de nomes (`participantes`) + síntese local Nível 1 (zero tokens).
-- **V4**: Síntese Nível 2 (`llama.cpp`/`Ollama`) + Adapters Nível 3 (`DeepSeek`, `Gemini`, `OpenAiCompativel`) com `FiltroPii` e endurecimento de criptografia/áudio efêmero.
-- **V5**: Empacotamento para pessoas leigas (Linux `.deb`/AppImage) e portabilidade Windows (`WASAPI`).
