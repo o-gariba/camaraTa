@@ -7,13 +7,13 @@
 *.opus
 *.aac
 gravacao_*.md
-sessoes/
-assinaturas_voz/
-voiceprints/
+/sessoes/
+/assinaturas_voz/
+/voiceprints/
 
-# Modelos de aprendizado de máquina e caches pesados
-modelos/
-models/
+# Modelos de aprendizado de máquina e caches pesados (apenas na raiz)
+/modelos/
+/models/
 *.bin
 *.gguf
 *.onnx
