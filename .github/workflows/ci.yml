@@ -1,0 +1,67 @@
+name: CI Economico
+
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'LICENSE'
+  workflow_dispatch:
+
+# Cancela execucoes anteriores obsoletas na mesma branch/PR
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  portao-rapido:
+    name: Portao rapido (higiene, fmt e clippy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do codigo
+        uses: actions/checkout@v4
+
+      - name: Bloquear arquivos sensiveis ou pesados versionados
+        run: |
+          if git ls-files | grep -Eq '\.(wav|mp3|ogg|flac|m4a|bin|gguf|onnx|pt|safetensors|key|pem)$|(^|/)(\.env(\..*)?|gravacao_.*\.md)$'; then
+            echo "Arquivos proibidos detectados no repositorio!" >&2
+            exit 1
+          fi
+
+      - name: Configurar toolchain Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verificar formatacao (rustfmt)
+        run: cargo fmt --check
+
+      - name: Verificar lints estritos (clippy)
+        run: cargo clippy --all-targets -- -D warnings
+
+  testes-unitarios:
+    name: Testes unitarios rapidos
+    needs: portao-rapido
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar toolchain Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Executar testes automatizados
+        run: cargo test --all-targets

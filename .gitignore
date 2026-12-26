@@ -1,0 +1,45 @@
+# Dados pessoais, gravações e transcrições locais (NUNCA versionar)
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.m4a
+*.opus
+*.aac
+gravacao_*.md
+sessoes/
+assinaturas_voz/
+voiceprints/
+
+# Modelos de aprendizado de máquina e caches pesados
+modelos/
+models/
+*.bin
+*.gguf
+*.onnx
+*.pt
+*.pth
+*.safetensors
+
+# Segredos e configurações locais
+.env
+.env.*
+*.key
+*.pem
+*.p12
+config.local.toml
+
+# Artefatos de build e ambientes
+/target/
+.venv/
+__pycache__/
+*.pyc
+dist/
+build/
+
+# Arquivos temporários de editor/SO
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

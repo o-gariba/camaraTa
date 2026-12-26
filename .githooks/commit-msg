@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+arquivo_msg="$1"
+primeira_linha="$(head -n 1 "$arquivo_msg")"
+
+# Permite commits de merge ou revert gerados pelo Git
+if printf '%s\n' "$primeira_linha" | grep -Eq '^(Merge |Revert ")'; then
+    exit 0
+fi
+
+padrao='^(feat|fix|docs|chore|refactor|test|ci|build|perf|style)(\([a-z0-9._-]+\))?!?: .{3,}'
+
+if ! printf '%s\n' "$primeira_linha" | grep -Eq "$padrao"; then
+    echo "ERRO [commit-msg]: mensagem fora do padrao Conventional Commits." >&2
+    echo "Recebido: $primeira_linha" >&2
+    echo "Formato esperado: <tipo>(escopo opcional): descricao curta" >&2
+    echo "Tipos aceitos: feat, fix, docs, chore, refactor, test, ci, build, perf, style" >&2
+    exit 1
+fi

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 1. Bloqueia arquivos sensiveis, gravacoes de audio, modelos pesados e segredos
+arquivos_em_stage="$(git diff --cached --name-only --diff-filter=ACMR)"
+
+if [[ -n "$arquivos_em_stage" ]]; then
+    proibidos="$(printf '%s\n' "$arquivos_em_stage" | grep -E '\.(wav|mp3|ogg|flac|m4a|opus|aac|bin|gguf|onnx|pt|pth|safetensors|key|pem|p12)$|(^|/)(\.env(\..*)?|gravacao_.*\.md)$' || true)"
+    if [[ -n "$proibidos" ]]; then
+        echo "ERRO [pre-commit]: arquivos sensiveis ou pesados bloqueados no commit:" >&2
+        printf '  - %s\n' $proibidos >&2
+        echo "Remova-os do staging com 'git reset HEAD <arquivo>' antes de continuar." >&2
+        exit 1
+    fi
+fi
+
+# 2. Verifica formatacao Rust somente se houver arquivos .rs no commit
+if printf '%s\n' "$arquivos_em_stage" | grep -q '\.rs$'; then
+    if command -v cargo >/dev/null 2>&1; then
+        echo "[pre-commit] Verificando formatacao Rust (cargo fmt --check)..." >&2
+        cargo fmt --check
+    fi
+fi
